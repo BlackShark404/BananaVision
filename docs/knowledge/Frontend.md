@@ -17,6 +17,12 @@ Decision: [[Development Decisions]]. Helpers: `frontend/src/lib/shelfLifeWindow.
 - Test: the pagination case in `frontend/tests/persistence.test.mjs` proves three groups on page 1, the remaining two on page 2, and the return to page 1.
 - Demo seed: `backend/seed.py` adds an open ethephon intake with five near-expiry cultivar/ripeness groups, so a reseeded development database always shows two Spoilage Alerts pages. All five scans are dated yesterday; with ethephon treatment their predicted shelf life keeps every group at two days or less while projected stages stay distinct. `backend/tests/test_seed.py` checks the five groups, their remaining life and their projected ripeness using the loaded RFR predictor.
 
+## Analytics: admin-verified demo scans (2026-12-04)
+
+- `backend/seed.py` reviews eight in-stock demo scans through the real `apply_scan_change` admin correction path, two per ripeness stage, so **Verified Accuracy** and **Confidence vs. Verified Accuracy** render without empty states on a reseeded database.
+- Finger-count confirmations keep the original AI cultivar/ripeness (agreement); the second Semi Ripe and Overripe scans get a ripeness correction (disagreement). Result: 6 of 8 verified scans correct (75% overall) with per-stage accuracy 100 / 50 / 100 / 50.
+- Each review writes a `correction` scan event (actor `Admin User`) and a `scan_correction` audit row; the AI prediction stays in `scan_original_ai_result`. The first eight seeded in-stock scans use deterministic ripeness cycling so every stage always has review data; `test_seed.py` expects 48 scan events (30 created, 10 sales, 8 corrections).
+
 ## Inventory: supplier inventory verification (2026-11-25)
 
 - The Inventory page's **Supplier Verification** card (`frontend/src/pages/Inventory.tsx`) replaces the Scan Logs redirect. Each supplier row opens `frontend/src/components/SupplierInventoryModal.tsx`; nothing in this checking flow navigates to Scan Logs, including the `Unknown Supplier` row for scans without a source.

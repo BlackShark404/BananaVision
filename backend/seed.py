@@ -42,6 +42,7 @@ from app.schemas.enums import (
 )
 from app.services.feature_engineering import calc_vpd
 from app.services.scan_creation import create_scan_record
+from app.services.scan_records import apply_scan_change
 from app.services.spoilage import SpoilagePredictor
 
 logging.basicConfig(level=logging.INFO)
@@ -266,7 +267,11 @@ async def seed_data(db):
         )
 
         cultivar = random.choice(cultivars)
-        ripeness = random.choice(ripeness_levels)
+        if i < len(ripeness_levels) * 2:
+            # Two deterministic scans per stage anchor the admin QC verification demo.
+            ripeness = ripeness_levels[i % len(ripeness_levels)]
+        else:
+            ripeness = random.choice(ripeness_levels)
 
         # Round the inputs to their stored precision BEFORE deriving VPD.
         temperature = round(random.uniform(22.0, 24.0), 2)
@@ -333,13 +338,13 @@ async def seed_data(db):
             )
 
     # 9. Deterministic spoilage alerts (five distinct groups, so Inventory paginates 3 + 2).
-    # Lakatan Ripe (~3.34d RFR shelf life) is seeded one day earlier than Latundan Ripe (~2.19d)
-    # and the Overripe groups so all five have <=2 days left while staying at distinct stages.
+    # All five scans are dated yesterday; under ethephon treatment each group keeps two days
+    # or less of remaining shelf life while projected cultivar/ripeness stages stay distinct.
     spoilage_groups = (
         (CultivarEnum.LAKATAN, RipenessEnum.OVERRIPE, previous_intake_time),
         (CultivarEnum.LATUNDAN, RipenessEnum.OVERRIPE, previous_intake_time),
         (CultivarEnum.CARDABA, RipenessEnum.OVERRIPE, previous_intake_time),
-        (CultivarEnum.LAKATAN, RipenessEnum.RIPE, spoilage_intake_time),
+        (CultivarEnum.LAKATAN, RipenessEnum.RIPE, previous_intake_time),
         (CultivarEnum.LATUNDAN, RipenessEnum.RIPE, previous_intake_time),
     )
     i3_scans = []
@@ -377,6 +382,39 @@ async def seed_data(db):
             ),
         )
         i3_scans.append(scan)
+
+    # 9b. Admin QC review so Analytics has human-verified ground truth: two scans per
+    # ripeness stage are reviewed. Finger-count confirmations keep the AI classification
+    # (agreement); ripeness corrections disagree with it, so per-stage verified accuracy
+    # varies instead of showing a flat 100%.
+    review_reason = "Synthetic demo admin QC review: {} after routine photo re-check."
+    by_stage = {stage: [] for stage in RipenessEnum}
+    for scan in i1_scans:
+        stored = scan.classification.ripeness
+        by_stage[RipenessEnum(getattr(stored, "value", stored))].append(scan)
+    stage_order = list(RipenessEnum)
+    for stage_index, stage in enumerate(stage_order):
+        for position, scan in enumerate(by_stage[stage][:2]):
+            classification = scan.classification
+            raw_cultivar = getattr(classification.cultivar, "value", classification.cultivar)
+            if stage_index % 2 and position == 1:
+                corrected = stage_order[(stage_index + 1) % len(stage_order)]
+                changes = {
+                    "ripeness": corrected,
+                    "spoilage_days": predictor.predict(
+                        raw_cultivar,
+                        corrected.value,
+                        float(classification.temperature),
+                        float(classification.humidity),
+                        vpd=float(classification.vpd),
+                        treatment=i1.treatment.value,
+                    ),
+                }
+                reason = review_reason.format("ripeness corrected")
+            else:
+                changes = {"finger_count": classification.finger_count + 1}
+                reason = review_reason.format("finger count confirmed")
+            await apply_scan_change(db, scan, admin_user, "correction", changes, reason=reason)
 
     # 10. Expected received stock: complete, discrepancy, partial and incomplete demos.
     def record_expected(intake, counts):

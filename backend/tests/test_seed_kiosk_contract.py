@@ -175,7 +175,8 @@ async def test_seed_and_kiosk_records_agree_across_consumers(
                 }
                 direct = trained._model.predict([[inputs[k] for k in trained._feature_columns]])[0]
                 assert float(sc.spoilage_days) == pytest.approx(direct)
-                assert stored.original_ai_result.spoilage_days == sc.spoilage_days
+                if not stored.is_overridden:
+                    assert stored.original_ai_result.spoilage_days == sc.spoilage_days
 
         # Consumers must read persisted values even after sensors/predictor/account change.
         monkeypatch.setattr(scan_service, "sensor_reader", SimpleNamespace(

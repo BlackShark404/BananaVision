@@ -1,4 +1,66 @@
-CURRENT RESUME HERE (2026-11-26) - ZERO-ERROR FRONTEND ESLINT & BACKEND RUFF BASELINE
+CURRENT RESUME HERE (2026-12-04) - SEEDED ADMIN-VERIFIED SCANS FOR ANALYTICS
+
+USER REQUEST (2026-12-04)
+- Verified Accuracy stayed empty after the analytics reseed. Seed admin-verified scans so the
+  KPI card and Confidence vs. Verified Accuracy chart show data.
+
+DONE
+- `backend/seed.py`: the first eight in-stock demo scans now cycle Unripe/Semi Ripe/Ripe/Overripe
+  deterministically (two per stage). After scan creation, `apply_scan_change` (real admin
+  correction path, actor `Admin User`, audit `scan_correction`, AI snapshot kept in
+  `scan_original_ai_result`) reviews all eight: finger-count confirmations keep agreement; the
+  second Semi Ripe and Overripe scans get a ripeness correction with recomputed `spoilage_days`.
+  Result: 8 verified, 6 correct (75%), per-stage 100/50/100/50.
+- Spoilage-alert demo unblocked: the Lakatan Ripe BCH-SPOIL1 scan is dated yesterday like the
+  other four groups. The old one-day-earlier stagger projected Overripe under the repo-pinned
+  scikit-learn 1.8.0 (model pickle is 1.9.0, so `InconsistentVersionWarning` shifts estimates);
+  the new arrangement keeps five distinct projected groups and <=2 days left across the full
+  22-24 C / 50-60% seed range.
+- Tests: `test_seed.py` allows overridden scans to keep their AI original snapshot, expects 48
+  scan events (30 created, 10 sales, 8 corrections) and admin-authored correction events;
+  `test_seed_kiosk_contract.py` skips the original-spoilage equality only for overridden scans.
+- Docs: `docs/knowledge/Frontend.md` new "Analytics: admin-verified demo scans" section.
+
+VERIFIED (2026-12-04)
+- `tests/test_seed.py`: 22 passed. `tests/test_seed_kiosk_contract.py`: 4 passed.
+  `tests/test_analytics.py`: 17 passed. Ruff on all changed files: clean.
+- Reseeded dev PostgreSQL (`seed.py --reset-demo`): 48 scan events, 8 overridden scans,
+  8 `scan_correction` activity rows. `get_summary(date_range="week")`: 30 scans, verified 8,
+  correct 6, accuracy 75.0, override_rate 25.0, per-stage verified 100/50/100/50 with n=2.
+
+EXACT NEXT STEP
+- Reload Analytics (log in again if the reset invalidated the session). Then review the scoped
+  diff; nothing is staged or committed.
+
+================================================================================
+PREVIOUS RESUME (2026-12-04) - ANALYTICS EMPTY STATE FIX (STALE DEMO SEED)
+
+USER REQUEST (2026-12-04)
+- Analytics page showed 0 scans on "Last 7 Days" with all filters at default. Generate seed if needed.
+
+ROOT CAUSE
+- Dev PostgreSQL already had the 30-scan demo seed, but all scans were dated 2026-11-25/26.
+  The default week range (2026-11-28..12-04) legitimately excluded them, so Analytics,
+  Dashboard freshness cards and at-risk counts all read empty.
+
+DONE
+- Reseeded the development database with `backend/seed.py --reset-demo` (database contained
+  only demo data; user authorized seed generation). Scans now span 2026-12-02..12-04.
+
+VERIFIED (2026-12-04)
+- `get_summary(date_range="week")` on the running DB returns: 30 total scans, 30 classified,
+  avg confidence 92.8, 0 low confidence, 6 at-risk, 14-day trend sum 30, ripeness
+  6/9/8/7 across Unripe/Semi Ripe/Ripe/Overripe, sources Demo Dole 20 / Demo Del Monte 10.
+- Backend (port 8000) and Vite (port 5173) were already running and serve the new data;
+  `/api/v1/analytics/summary` responds 401 unauthenticated as expected.
+
+EXACT NEXT STEP
+- Reload the Analytics page. Existing browser sessions reference pre-reset user UUIDs, so log
+  in again with the seeded `admin` account (password from BOOTSTRAP_ADMIN_PASSWORD in
+  backend/.env). Re-run `seed.py --reset-demo` whenever demo dates go older than a week.
+
+================================================================================
+PREVIOUS RESUME (2026-11-26) - ZERO-ERROR FRONTEND ESLINT & BACKEND RUFF BASELINE
 
 USER REQUEST (2026-11-26)
 - Fix all 36 pre-existing frontend ESLint issues (31 errors, 5 warnings) with zero behavior change

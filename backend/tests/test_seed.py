@@ -105,6 +105,11 @@ async def test_seed_environment_matches_stored_precision_and_current_scan_contra
             assert scan.intake.intake_date <= scan.date_time.date()
             original = scan.original_ai_result
             assert original is not None
+            assert original.created_at == scan.date_time
+            if scan.is_overridden:
+                # The admin QC review keeps the AI prediction as the original snapshot.
+                assert original.cultivar is not None and original.ripeness is not None
+                continue
             assert (
                 original.cultivar,
                 original.ripeness,
@@ -118,7 +123,6 @@ async def test_seed_environment_matches_stored_precision_and_current_scan_contra
                 c.finger_count,
                 c.spoilage_days,
             )
-            assert original.created_at == scan.date_time
 
 
 async def test_seed_includes_five_spoilage_alert_groups_for_inventory_pagination(
@@ -208,13 +212,20 @@ async def test_seed_history_and_consumer_apis_are_consistent(empty_seed_database
         admin = await db.scalar(select(UserAccount).where(UserAccount.username == "seed_admin"))
         scans = (await db.scalars(select(Scan))).all()
         events = (await db.scalars(select(ScanEvent))).all()
-        assert len(events) == 40  # 30 creations and 10 later sales.
+        # 30 creations, 10 later sales, 8 admin QC corrections.
+        assert len(events) == 48
         for scan in scans:
             detail = await scan_records.serialize_detail(db, scan, admin)
             assert detail.history and not any(e.legacy for e in detail.history)
             assert detail.history[0].kind == "created"
-            assert all(e.actor_name == "Demo Seeder" and e.actor_id is None for e in detail.history)
+            synthetic = [e for e in detail.history if e.kind != "correction"]
+            assert all(e.actor_name == "Demo Seeder" and e.actor_id is None for e in synthetic)
             assert all("Synthetic" in e.reason for e in detail.history)
+            assert all(
+                e.actor_name == admin.full_name
+                for e in detail.history
+                if e.kind == "correction"
+            )
             assert detail.history[-1].revision == scan.revision
         summary = await analytics.get_summary(db, admin, date_range="all")
         assert summary.total_scans == summary.confidence_sample_count == 30
@@ -312,7 +323,7 @@ async def test_concurrent_explicit_resets_leave_one_complete_dataset(empty_seed_
     await asyncio.gather(seed.main(reset_demo=True), seed.main(reset_demo=True))
     async with empty_seed_database.sessions() as db:
         assert len((await db.scalars(select(Scan.id))).all()) == 30
-        assert len((await db.scalars(select(ScanEvent.id))).all()) == 40
+        assert len((await db.scalars(select(ScanEvent.id))).all()) == 48
 
 
 async def test_concurrent_seeds_create_only_one_dataset(empty_seed_database):
