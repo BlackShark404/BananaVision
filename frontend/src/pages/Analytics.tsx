@@ -152,23 +152,20 @@ function useChartPeriod<T>(
 }
 
 /**
- * Preset + Date From + Date To, shared by the page header and every chart header. Picking a
- * preset clears the dates; picking a date keeps the other one. The X button is given by the
- * caller (page: clear the dates; chart: use the page dates).
+ * Preset + Date From + Date To for the page header. Picking a preset clears the dates;
+ * picking a date keeps the other one. The X button clears the dates.
  */
-function PeriodControls({ name, period, onChange, clear, compact = false }: {
+function PeriodControls({ name, period, onChange, clear }: {
   name: string
   period: AnalyticsPeriod
   onChange: (period: AnalyticsPeriod) => void
   clear?: { label: string; title: string; onClick: () => void }
-  compact?: boolean
 }) {
-  const size = compact ? "h-8 text-xs px-2" : "h-10"
   return (
     <>
       <Select value={rangeChoice(period)} onValueChange={v => onChange({ range: v as AnalyticsRange, from: "", to: "" })}>
-        <SelectTrigger className={compact ? "h-8 min-w-[110px] text-xs px-2" : "w-[140px] h-10"} aria-label={`${name} date range`}>
-          {!compact && <Calendar className="w-4 h-4 mr-2" />}
+        <SelectTrigger className="w-[140px] h-10" aria-label={`${name} date range`}>
+          <Calendar className="w-4 h-4 mr-2" />
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -185,7 +182,7 @@ function PeriodControls({ name, period, onChange, clear, compact = false }: {
           title="First day included (Asia/Manila)"
           disableFuture
           maxDate={period.to || undefined}
-          className={compact ? `${size} min-w-[105px]` : "h-10 w-[130px] text-xs"}
+          className="h-10 w-[130px] text-xs"
         />
         <AppDateFilter
           value={period.to}
@@ -195,22 +192,100 @@ function PeriodControls({ name, period, onChange, clear, compact = false }: {
           title="Last day included (Asia/Manila)"
           disableFuture
           minDate={period.from || undefined}
-          className={compact ? `${size} min-w-[105px]` : "h-10 w-[130px] text-xs"}
+          className="h-10 w-[130px] text-xs"
         />
         {clear && (
           <Button
             type="button"
             variant="ghost"
             size="icon"
-            className={compact ? "h-8 w-8 p-0 shrink-0" : "h-10 w-10 shrink-0"}
+            className="h-10 w-10 shrink-0"
             aria-label={clear.label}
             title={clear.title}
             onClick={clear.onClick}
           >
-            <X className={compact ? "size-3.5" : "size-4"} />
+            <X className="size-4" />
           </Button>
         )}
       </div>
+    </>
+  )
+}
+
+/**
+ * One compact control per chart: a preset dropdown with a "Custom range…" item that reveals
+ * the compact Date From / Date To pickers. The range badge appears only while the chart has
+ * its own dates, so a chart on the page dates keeps a single-line header.
+ */
+function ChartPeriodControls({ name, period, onChange, overridden, resetToPageDates }: {
+  name: string
+  period: AnalyticsPeriod
+  onChange: (period: AnalyticsPeriod) => void
+  overridden: boolean
+  resetToPageDates: () => void
+}) {
+  const [showDates, setShowDates] = useState(false)
+  return (
+    <>
+      <Select value={rangeChoice(period)} onValueChange={value => {
+        if (value === "custom") {
+          setShowDates(true)
+          return
+        }
+        setShowDates(false)
+        onChange({ range: value as AnalyticsRange, from: "", to: "" })
+      }}>
+        <SelectTrigger className="h-8 min-w-[110px] text-xs px-2" aria-label={`${name} date range`}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {Object.entries(ANALYTICS_RANGE_LABELS).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
+          <SelectItem value="custom">Custom range…</SelectItem>
+        </SelectContent>
+      </Select>
+      {(showDates || hasCustomDates(period)) && (
+        <div className="flex items-center gap-1">
+          <AppDateFilter
+            value={period.from}
+            onChange={from => onChange({ ...period, from })}
+            label={`${name} date from`}
+            emptyText="Date From"
+            title="First day included (Asia/Manila)"
+            disableFuture
+            maxDate={period.to || undefined}
+            className="h-8 min-w-[105px] text-xs px-2"
+          />
+          <AppDateFilter
+            value={period.to}
+            onChange={to => onChange({ ...period, to })}
+            label={`${name} date to`}
+            emptyText="Date To"
+            title="Last day included (Asia/Manila)"
+            disableFuture
+            minDate={period.from || undefined}
+            className="h-8 min-w-[105px] text-xs px-2"
+          />
+        </div>
+      )}
+      {overridden && (
+        <>
+          <Badge variant="outline" className="text-[10px] gap-1 shrink-0 py-0.5 h-8" title="This chart has its own dates">
+            <CalendarDays className="w-3 h-3" />
+            {analyticsPeriodLabel(period)} · this chart
+          </Badge>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 p-0 shrink-0"
+            aria-label={`Use page dates for ${name}`}
+            title="Use page dates"
+            onClick={() => { setShowDates(false); resetToPageDates() }}
+          >
+            <X className="size-3.5" />
+          </Button>
+        </>
+      )}
     </>
   )
 }
@@ -260,17 +335,13 @@ function ChartCardHeader({ title, helpText, chart }: { title: string; helpText?:
           {chart.loading && <Loader2 className="w-3.5 h-3.5 animate-spin text-primary" />}
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          <PeriodControls
-            compact
+          <ChartPeriodControls
             name={title}
             period={chart.period}
             onChange={chart.change}
-            clear={chart.overridden ? { label: `Use page dates for ${title}`, title: "Use page dates", onClick: chart.reset } : undefined}
+            overridden={chart.overridden}
+            resetToPageDates={chart.reset}
           />
-          <Badge variant="outline" className="text-[10px] gap-1 shrink-0 py-0.5 h-8" title={chart.overridden ? "This chart has its own dates" : "Page dates"}>
-            <CalendarDays className="w-3 h-3" />
-            {chart.label}{chart.overridden ? " · this chart" : ""}
-          </Badge>
         </div>
       </div>
     </CardHeader>

@@ -1,4 +1,31 @@
-CURRENT RESUME HERE (2026-12-04) - SEEDED ADMIN-VERIFIED SCANS FOR ANALYTICS
+CURRENT RESUME HERE (2026-12-04) - COMPACT PER-CHART ANALYTICS FILTERS
+
+USER REQUEST (2026-12-04)
+- Chart filter rows wrapped and crowded chart headers; asked for a better chart filter layout.
+
+DONE
+- `frontend/src/pages/Analytics.tsx`: chart headers now use `ChartPeriodControls` - one compact
+  preset select plus a "Custom range…" item that reveals the compact Date From / Date To
+  pickers for that chart only; picking a preset collapses them. The "… · this chart" badge and
+  "Use page dates" X appear only while a chart has its own dates, so charts on the page dates
+  keep a single-line header. The page filter bar keeps the full `PeriodControls`.
+- Tests (`frontend/tests/analytics.test.mjs`): page-dates badge waits replaced with chart
+  select-text waits; day picks scoped to the newest popover (closing calendars stay mounted
+  during their exit animation); new case covers per-chart custom dates, page range untouched,
+  and reset collapsing the pickers. 13/13 passed with local Playwright module.
+- Docs: `docs/knowledge/Frontend.md` "Analytics dates" section updated.
+
+VERIFIED (2026-12-04)
+- `npm run typecheck`, ESLint on Analytics.tsx + analytics.test.mjs, `npm run build`: pass.
+- Desktop (1440) and mobile (390) screenshots reviewed: one-line chart headers by default;
+  custom mode shows select + From/To inline/stacked without clipping.
+- Not verified: live logged-in app session (fixture harness with seeded-like payload instead).
+
+EXACT NEXT STEP
+- Review the scoped diff; nothing is staged or committed.
+
+================================================================================
+PREVIOUS RESUME (2026-12-04) - SEEDED ADMIN-VERIFIED SCANS FOR ANALYTICS
 
 USER REQUEST (2026-12-04)
 - Verified Accuracy stayed empty after the analytics reseed. Seed admin-verified scans so the

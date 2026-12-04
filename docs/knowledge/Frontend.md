@@ -87,7 +87,7 @@ Decision: [[Development Decisions]]. Helper: `frontend/src/lib/ripenessProjectio
 Decision: [[Development Decisions]].
 
 - The Analytics KPI row (`frontend/src/pages/Analytics.tsx`) shows **Verified Accuracy** alongside **Avg Confidence** and **Low Confidence** using `AppStatsCard` (`grid-cols-2 md:grid-cols-3 xl:grid-cols-5`). When `verified_scan_count === 0`, it renders `—` with `"No verified scans in range"`; otherwise it renders `"X of Y verified scans"` from `verified_correct_count` and `verified_scan_count`.
-- The **Confidence vs. Verified Accuracy** chart (upgraded from *Confidence by Ripeness*) plots **Avg Model Confidence (%)** and **Verified Accuracy (%)** side-by-side per predicted ripeness stage (`Unripe`, `Semi Ripe`, `Ripe`, `Overripe`) on a shared `0–100%` Y-axis using Recharts `BarChart`, `ChartContainer`, and `ChartLegend`, while keeping its independent per-chart `PeriodControls` and `useDashboardResource` error/retry states.
+- The **Confidence vs. Verified Accuracy** chart (upgraded from *Confidence by Ripeness*) plots **Avg Model Confidence (%)** and **Verified Accuracy (%)** side-by-side per predicted ripeness stage (`Unripe`, `Semi Ripe`, `Ripe`, `Overripe`) on a shared `0–100%` Y-axis using Recharts `BarChart`, `ChartContainer`, and `ChartLegend`, while keeping its independent per-chart `ChartPeriodControls` and `useDashboardResource` error/retry states.
 - Stages with `verifiedCount === 0` keep `verifiedAccuracy: null` so Recharts omits the accuracy bar instead of plotting `0%`, and `ConfidenceAccuracyTooltip` displays `"No verified scans"`.
 - Both KPI tooltips and the **Metric definitions** disclosure read `metric_definitions.model_confidence` and `metric_definitions.human_verified_accuracy` directly from `GET /api/v1/analytics/summary`.
 
@@ -99,12 +99,16 @@ Decision: [[Development Decisions]].
   (`YYYY-MM-DD`) and replace the preset; the request then has `date_from`/`date_to` and no
   `range`. "Custom" is derived from the dates (`rangeChoice`), never stored. Clearing the
   dates returns to the preset chosen before.
-- **One control:** `PeriodControls` (preset, Date From, Date To, X) serves the page header and
-  every chart header.
-- **Chart periods:** every chart follows the page period and shows it. A chart can pick its
-  own; the badge then reads "… · this chart" and **Use page dates** (X) resets it. Its data
-  loads through `useDashboardResource` (`enabled` only while the chart has its own dates, so a
-  chart on the page dates makes no request); a failure shows the chart's own error and Retry.
+- **Page header control:** `PeriodControls` (preset, Date From, Date To, X) sits in the page
+  filter bar with the source/cultivar/status filters.
+- **Chart periods:** every chart follows the page period. Each chart header keeps a single
+  compact preset select (`ChartPeriodControls`); its **Custom range…** item reveals compact
+  Date From / Date To pickers for that chart only, and picking a preset collapses them again.
+  While a chart has its own dates the header adds the "… · this chart" badge and **Use page
+  dates** (X), which resets the chart and collapses the pickers; a chart on the page dates
+  shows no badge, so the header stays one line. Chart data loads through
+  `useDashboardResource` (`enabled` only while the chart has its own dates, so a chart on the
+  page dates makes no request); a failure shows the chart's own error and Retry.
 - **Server rules:** Date From after Date To, or a day after today, returns 422. `range_end` is
   the last instant of Date To, never later than now.
 - Scan Trend keeps its fixed 14 days.
