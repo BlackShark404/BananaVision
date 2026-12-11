@@ -1,13 +1,13 @@
 -- ============================================================
 -- BananaVision current database schema reference
 -- ============================================================
--- Target: PostgreSQL application schema at Alembic revision 0010_notification_read_receipts
+-- Target: PostgreSQL application schema at Alembic revision 0014_expected_stock
 -- Based on the schema produced by backend/app/core/migrations.py (metadata
 -- create_all + versioned upgrades) and validated by loading this reference
 -- into a disposable PostgreSQL 17.10 database.
 --
 -- Scope
---   * 25 application tables.
+--   * 26 application tables (including intake_expected_stock).
 --   * The technical alembic_version table is intentionally omitted.
 --   * Includes PostgreSQL enum types, columns, defaults, primary/unique/check/
 --     foreign-key constraints, sequences and indexes.
@@ -29,6 +29,8 @@
 --     derives those values from scan rows.
 --   * app_notification stores content once. app_notification_read stores each
 --     account's read state; a null app_notification.user_id is a broadcast.
+--   * intake_expected_stock stores per-intake expected bunches by cultivar
+--     for supplier verification.
 -- ============================================================
 
 --
@@ -55,7 +57,6 @@ SET row_security = off;
 --
 
 CREATE SCHEMA IF NOT EXISTS public;
-
 
 --
 -- Name: activestatusenum; Type: TYPE; Schema: public; Owner: -
@@ -132,6 +133,31 @@ CREATE TYPE public.treatmentenum AS ENUM (
 );
 
 
+--
+-- Name: audit_log_append_only(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.audit_log_append_only() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+                BEGIN
+                    -- Allow the migration's own backfill (session_replication_role = 'replica')
+                    -- and controlled restore operations that SET LOCAL bananavision.audit_restore
+                    IF current_setting('session_replication_role', true) = 'replica' THEN
+                        RETURN CASE TG_OP WHEN 'DELETE' THEN OLD
+                                          WHEN 'UPDATE' THEN NEW
+                                          ELSE NULL END;
+                    END IF;
+                    IF current_setting('bananavision.audit_restore', true) = 'on' THEN
+                        RETURN CASE TG_OP WHEN 'DELETE' THEN OLD
+                                          WHEN 'UPDATE' THEN NEW
+                                          ELSE NULL END;
+                    END IF;
+                    RAISE EXCEPTION 'activity_log is append-only: % is not allowed', TG_OP;
+                END;
+                $$;
+
+
 SET default_tablespace = '';
 
 SET default_table_access_method = heap;
@@ -146,7 +172,8 @@ CREATE TABLE public.activity_log (
     user_id uuid,
     action character varying(50) NOT NULL,
     details text,
-    ip_address character varying(45)
+    ip_address character varying(45),
+    actor_name character varying(100)
 );
 
 
@@ -226,6 +253,20 @@ CREATE TABLE public.device (
     updated_at timestamp with time zone NOT NULL,
     CONSTRAINT ck_device_device_index_nonnegative CHECK (((device_index IS NULL) OR (device_index >= 0))),
     CONSTRAINT ck_device_slot_index_range CHECK (((slot_index IS NULL) OR ((slot_index >= 0) AND (slot_index < 4))))
+);
+
+
+--
+-- Name: intake_expected_stock; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.intake_expected_stock (
+    id uuid NOT NULL,
+    intake_id uuid NOT NULL,
+    cultivar public.cultivarenum NOT NULL,
+    expected_bunches integer NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL
 );
 
 
@@ -734,6 +775,14 @@ ALTER TABLE ONLY public.device
 
 
 --
+-- Name: intake_expected_stock intake_expected_stock_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.intake_expected_stock
+    ADD CONSTRAINT intake_expected_stock_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: maintenance_state maintenance_state_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -926,6 +975,14 @@ ALTER TABLE ONLY public.device
 
 
 --
+-- Name: intake_expected_stock uq_intake_expected_stock_intake_cultivar; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.intake_expected_stock
+    ADD CONSTRAINT uq_intake_expected_stock_intake_cultivar UNIQUE (intake_id, cultivar);
+
+
+--
 -- Name: user_account user_account_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -971,17 +1028,17 @@ CREATE INDEX ix_activity_log_user_id ON public.activity_log USING btree (user_id
 
 
 --
--- Name: ix_app_notification_timestamp; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_app_notification_timestamp ON public.app_notification USING btree ("timestamp");
-
-
---
 -- Name: ix_app_notification_read_user_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_app_notification_read_user_id ON public.app_notification_read USING btree (user_id);
+
+
+--
+-- Name: ix_app_notification_timestamp; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_app_notification_timestamp ON public.app_notification USING btree ("timestamp");
 
 
 --
@@ -1006,6 +1063,13 @@ CREATE UNIQUE INDEX ix_device_camera_id ON public.device USING btree (camera_id)
 
 
 --
+-- Name: ix_intake_expected_stock_intake_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_intake_expected_stock_intake_id ON public.intake_expected_stock USING btree (intake_id);
+
+
+--
 -- Name: ix_scan_browse_snapshot_expires_at; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1027,17 +1091,17 @@ CREATE INDEX ix_scan_date_time ON public.scan USING btree (date_time);
 
 
 --
--- Name: ix_scan_detection_scan_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_scan_detection_scan_id ON public.scan_detection USING btree (scan_id);
-
-
---
 -- Name: ix_scan_detection_device_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_scan_detection_device_id ON public.scan_detection USING btree (device_id);
+
+
+--
+-- Name: ix_scan_detection_scan_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_scan_detection_scan_id ON public.scan_detection USING btree (scan_id);
 
 
 --
@@ -1048,17 +1112,17 @@ CREATE INDEX ix_scan_event_scan_id ON public.scan_event USING btree (scan_id);
 
 
 --
--- Name: ix_scan_image_scan_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_scan_image_scan_id ON public.scan_image USING btree (scan_id);
-
-
---
 -- Name: ix_scan_image_device_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_scan_image_device_id ON public.scan_image USING btree (device_id);
+
+
+--
+-- Name: ix_scan_image_scan_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_scan_image_scan_id ON public.scan_image USING btree (scan_id);
 
 
 --
@@ -1097,6 +1161,20 @@ CREATE UNIQUE INDEX ix_user_account_username ON public.user_account USING btree 
 
 
 --
+-- Name: activity_log activity_log_append_only; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER activity_log_append_only BEFORE DELETE OR UPDATE ON public.activity_log FOR EACH ROW EXECUTE FUNCTION public.audit_log_append_only();
+
+
+--
+-- Name: activity_log activity_log_truncate; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER activity_log_truncate BEFORE TRUNCATE ON public.activity_log FOR EACH STATEMENT EXECUTE FUNCTION public.audit_log_append_only();
+
+
+--
 -- Name: activity_log activity_log_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1110,14 +1188,6 @@ ALTER TABLE ONLY public.activity_log
 
 ALTER TABLE ONLY public.admin_profile
     ADD CONSTRAINT admin_profile_account_id_fkey FOREIGN KEY (account_id) REFERENCES public.user_account(id) ON DELETE CASCADE;
-
-
---
--- Name: app_notification app_notification_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.app_notification
-    ADD CONSTRAINT app_notification_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.user_account(id) ON DELETE CASCADE;
 
 
 --
@@ -1137,11 +1207,27 @@ ALTER TABLE ONLY public.app_notification_read
 
 
 --
+-- Name: app_notification app_notification_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_notification
+    ADD CONSTRAINT app_notification_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.user_account(id) ON DELETE CASCADE;
+
+
+--
 -- Name: delivery_intake delivery_intake_supplier_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.delivery_intake
     ADD CONSTRAINT delivery_intake_supplier_id_fkey FOREIGN KEY (supplier_id) REFERENCES public.supplier(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: intake_expected_stock intake_expected_stock_intake_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.intake_expected_stock
+    ADD CONSTRAINT intake_expected_stock_intake_id_fkey FOREIGN KEY (intake_id) REFERENCES public.delivery_intake(id) ON DELETE CASCADE;
 
 
 --
@@ -1161,19 +1247,19 @@ ALTER TABLE ONLY public.scan_classification
 
 
 --
--- Name: scan_detection scan_detection_scan_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.scan_detection
-    ADD CONSTRAINT scan_detection_scan_id_fkey FOREIGN KEY (scan_id) REFERENCES public.scan(id) ON DELETE CASCADE;
-
-
---
 -- Name: scan_detection scan_detection_device_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.scan_detection
     ADD CONSTRAINT scan_detection_device_id_fkey FOREIGN KEY (device_id) REFERENCES public.device(id) ON DELETE SET NULL;
+
+
+--
+-- Name: scan_detection scan_detection_scan_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.scan_detection
+    ADD CONSTRAINT scan_detection_scan_id_fkey FOREIGN KEY (scan_id) REFERENCES public.scan(id) ON DELETE CASCADE;
 
 
 --
@@ -1185,19 +1271,19 @@ ALTER TABLE ONLY public.scan_event
 
 
 --
--- Name: scan_image scan_image_scan_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.scan_image
-    ADD CONSTRAINT scan_image_scan_id_fkey FOREIGN KEY (scan_id) REFERENCES public.scan(id) ON DELETE CASCADE;
-
-
---
 -- Name: scan_image scan_image_device_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.scan_image
     ADD CONSTRAINT scan_image_device_id_fkey FOREIGN KEY (device_id) REFERENCES public.device(id) ON DELETE SET NULL;
+
+
+--
+-- Name: scan_image scan_image_scan_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.scan_image
+    ADD CONSTRAINT scan_image_scan_id_fkey FOREIGN KEY (scan_id) REFERENCES public.scan(id) ON DELETE CASCADE;
 
 
 --
@@ -1275,5 +1361,3 @@ ALTER TABLE ONLY public.user_account
 --
 -- PostgreSQL database dump complete
 --
-
-

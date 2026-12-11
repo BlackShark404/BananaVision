@@ -1,74 +1,128 @@
-# 🍌 BananaVision
+# BananaVision
 
-**Banana Classification & Spoilage Prediction System**
+**Intelligent Banana Classification, Finger Counting & Spoilage Prediction System**
 
-BananaVision is a full-stack system designed to classify bananas using computer vision (YOLO26) and predict spoilage using machine learning (Random Forest Regression) combined with environmental sensor data.
+BananaVision is a full-stack edge-station web application that classifies Philippine banana cultivars (*Lakatan*, *Latundan*, *Cardaba*) and ripeness stages (*Unripe*, *Semi Ripe*, *Ripe*, *Overripe*) using computer vision (YOLO26), estimates shelf life using Random Forest Regression combined with live Arduino DHT22 temperature/humidity telemetry, and provides real-time inventory, analytics, supplier verification, QR traceability, and label printing.
 
-## 🛠️ Tech Stack
+## Tech Stack
 
 ### Backend
-* **Framework:** FastAPI (Python)
-* **Computer Vision:** YOLO26 (Ultralytics) for banana detection and classification
-* **Machine Learning:** Random Forest Regression (scikit-learn) for spoilage prediction
-* **Real-time Communication:** WebSockets
-* **Hardware Integration:** Camera stream management and sensor data aggregation
+- **Framework:** FastAPI (Python 3.11+) + SQLAlchemy (async) + Alembic
+- **Database:** PostgreSQL 15+ (tested on PostgreSQL 17)
+- **Computer Vision:** Ultralytics YOLO26 (`banana_yolo26m.pt` classifier + `yolo26n.pt` banana pre-detector / OOD gate)
+- **Machine Learning:** scikit-learn Random Forest Regression (`spoilage_rfr.joblib`) with continuous post-scan storage exposure adjustment
+- **Real-time & Hardware:** WebSockets, multi-camera OpenCV capture, Arduino DHT22 serial reader, thermal label printing
 
 ### Frontend
-* **Framework:** React 19 + TypeScript + Vite
-* **Styling:** Tailwind CSS v4 + Shadcn UI
-* **Charts/Visuals:** Recharts
-* **Hardware Interaction:** `@zxing/browser` for barcode/QR scanning
+- **Framework:** React 19 + TypeScript + Vite
+- **Styling:** Tailwind CSS v4 + shadcn/ui + `lucide-react` icons
+- **Charts & Utilities:** Recharts, `@zxing/browser` QR/barcode scanning, Excel (`.xlsx`) & PDF (`.pdf`) exports
 
-## 🚀 Getting Started
+## Prerequisites
 
-The project comes with convenient development scripts to spin up both the frontend and backend simultaneously.
+- **Python** 3.11+ (`python3` / `python`)
+- **Node.js** 18+ and `npm`
+- **PostgreSQL** 15+ running locally (with a database created, e.g., `bananavision`)
+- *(Optional Hardware)* Up to 4 USB webcams, Arduino Uno + DHT22 sensor, thermal label printer
 
-### Prerequisites
-* Python 3.x
-* Node.js (v18+ recommended)
-* `npm`
+## Quick Start
 
-### Running the App
+### 1. Create the PostgreSQL database
 
-**For macOS / Linux:**
-```bash
-./dev.sh
+Create a PostgreSQL database (for example, `bananavision`) and note its username, password, host, and port:
+
+```sql
+CREATE DATABASE bananavision;
 ```
 
-**For Windows:**
+### 2. Run initial setup
+
+**macOS / Linux:**
+```bash
+./setup.sh
+```
+
+**Windows:**
 ```cmd
+setup.bat
+```
+
+The setup script creates `backend/.env` (with generated secret keys) and `frontend/.env`, creates `backend/venv`, installs Python and Node dependencies, and optionally seeds demo data.
+
+### 3. Configure bootstrap admin credentials
+
+In `backend/.env`, set a temporary bootstrap admin password (12–72 characters) for first-time initialization:
+
+```env
+BOOTSTRAP_ADMIN_USERNAME=admin
+BOOTSTRAP_ADMIN_PASSWORD=ChangeMeToASecurePassword123!
+```
+
+Initialize or upgrade the database schema (also runs automatically on server startup):
+
+```bash
+cd backend
+# macOS/Linux: source venv/bin/activate
+# Windows:     venv\Scripts\activate
+python -m app.core.migrations
+```
+
+*(Optional — development/demo data only)* To populate sample suppliers, intakes, and scans:
+
+```bash
+# macOS / Linux
+./seed.sh
+
+# Windows
+seed.bat
+```
+
+### 4. Start the application
+
+**Development mode (hot reload):**
+```bash
+# macOS / Linux
+./dev.sh
+
+# Windows
 dev.bat
 ```
 
-The script will automatically:
-1. Create a Python virtual environment and install backend dependencies (`requirements.txt`).
-2. Install frontend `node_modules` (`npm install`).
-3. Start the **FastAPI** backend on `http://localhost:8000`.
-4. Start the **Vite** frontend on `http://localhost:5173`.
+**Production / Kiosk mode:**
+```bash
+# macOS / Linux
+./start.sh
 
-## 📂 Project Structure
+# Windows
+start.bat
+```
 
-* `/backend` - FastAPI Python application, containing ML models, camera services, and WebSocket handlers.
-* `/frontend` - React application built with Vite and TailwindCSS.
-* `/arduino` - Contains the sketch for the Arduino Uno handling the DHT22 temperature and humidity sensor.
-* `/docs` - Additional documentation.
+- **Frontend UI:** `http://localhost:5173`
+- **Backend API:** `http://localhost:8000`
+- **API Docs (Swagger UI):** `http://localhost:8000/docs`
 
-## 🌡️ Arduino Sensor Setup
-The system uses an Arduino Uno connected via USB to send real-time temperature and humidity data using a DHT22 sensor.
-1. Wire the **DHT22 Data Pin** to **Digital Pin 2** on the Arduino Uno.
-2. Open `/arduino/dht22_sensor/dht22_sensor.ino` in the Arduino IDE.
-3. Install the `DHT sensor library` by Adafruit via the Library Manager.
+Press `Ctrl+C` in the terminal to stop both servers cleanly.
+
+## Project Structure
+
+- `backend/` — FastAPI server, Alembic migrations, ML model loading (`app/ml/`), camera/sensor/printer services, and test suite.
+- `frontend/` — React + TypeScript + Vite web interface (Kiosk, Dashboard, Scan Logs, Inventory, Analytics, Quality Control, Admin Settings, Public QR View).
+- `arduino/` — Arduino Uno firmware (`dht22_sensor/dht22_sensor.ino`) for DHT22 temperature/humidity serial telemetry.
+- `deploy/` — Production reverse-proxy (`Caddyfile`), production env template, and Tailnet launch scripts.
+- `docs/` — Architecture, guides, data dictionary, schema DDL (`bananavision_schema_current.sql`), and documentation index (`docs/README.md`).
+
+## Arduino DHT22 Sensor Setup
+
+1. Wire the **DHT22 Data Pin** to **Digital Pin 2** on the Arduino Uno (with power/ground).
+2. Open `arduino/dht22_sensor/dht22_sensor.ino` in the Arduino IDE.
+3. Install the **DHT sensor library** by Adafruit from Library Manager.
 4. Upload the sketch to the Arduino Uno.
-5. If necessary, update `sensor_serial_port` in `backend/.env` (default is `/dev/ttyUSB0` on Linux/Raspberry Pi or `COM3` on Windows).
+5. Set `SENSOR_SERIAL_PORT` in `backend/.env` (e.g., `/dev/ttyUSB0` on Linux, `/dev/cu.usbmodem...` on macOS, or `COM3` on Windows).
 
-## 📡 API Documentation
-Once the backend is running, you can access the Swagger UI documentation at:
-* [http://localhost:8000/docs](http://localhost:8000/docs)
+## Documentation
 
-## 👤 Login Credentials
-For development purposes, the default login is:
-* **Username:** `admin`
-* **Password:** `admin`
-
-## 🛑 Stopping the Servers
-Simply press `Ctrl+C` in the terminal where you ran the dev script. It will cleanly shut down both the frontend and backend servers.
+- [Documentation Index](docs/README.md)
+- [Installation Guide](docs/guides/INSTALLATION_GUIDE.md)
+- [User Guide](docs/guides/USER_GUIDE.md)
+- [Backend & Migrations Reference](backend/README.md)
+- [Current Database Schema DDL](docs/bananavision_schema_current.sql)

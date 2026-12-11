@@ -46,6 +46,7 @@ Start here for repository documentation. New folders group the loose Markdown fi
 
 ## Audits and verification
 
+- [Pre-defense audit report](audits/Capstone_Pre_Defense_Audit_Report.md)
 - [System audit, 2026-10-10](audits/system-audit-2026-10-10.md)
 - [Audit corrections verification, 2026-10-12](audits/audit-corrections-verification-2026-10-12.md)
 - [System maintenance verification, 2026-10-08](audits/system-maintenance-verification-2026-10-08.md)

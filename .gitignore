@@ -71,3 +71,7 @@ graphify-out/
 # Claude (Codex) project-specific files
 .codex/
 
+# Generated CD/DVD submission package
+CD_DVD_Submission/
+
+

@@ -3,8 +3,8 @@
 ## Current schema reference
 
 - [Current SQL DDL](../bananavision_schema_current.sql) — Alembic revision
-  `0012_audit_integrity`, 25 application tables, 7 PostgreSQL enum types and
-  20 foreign keys.
+  `0014_expected_stock`, 26 application tables, 7 PostgreSQL enum types and
+  21 foreign keys (including `intake_expected_stock`).
 - The migration head is `0014_expected_stock`. It adds `intake_expected_stock`
   (expected received bunches per intake and variety; unique on intake + cultivar, cascade
   on intake delete), bringing the ORM to 26 application tables. The migration head before

@@ -1,4 +1,54 @@
-CURRENT RESUME HERE (2026-12-04) - COMPACT PER-CHART ANALYTICS FILTERS
+CURRENT RESUME HERE (2026-12-11) - REPOSITORY CLEANUP & CD/DVD SUBMISSION PACKAGE
+
+USER REQUEST (2026-12-11)
+- Clean up the BananaVision program and outdated/redundant docs before CD/DVD submission, keep AI
+  assistant files in this repository (exclude from CD/DVD copy), and prepare a clean CD/DVD
+  submission folder containing Program/, Database/, Manuscript/ placeholder, and ReadMe.txt.
+
+DONE
+- Removed leftover scratch, debug, duplicate, and backup files:
+  - Root: `ollama.txt`, `matrix_results_20261003_215503.txt`, `PRINTER_TASK_PROGRESS.txt`,
+    `business_model_canvas.md` (duplicate of `docs/project/BUSINESS_MODEL_CANVAS.md`),
+    `debug-screenshots/`, `.tmp/`.
+  - Backend/Frontend: `backend/test_analytics.py`, `frontend/test_analytics.mjs`,
+    `frontend/scratch/`, `frontend/test-results/`, `frontend/docs/`, empty `frontend/README.md`.
+  - Workflow backups & local caches: `docs/bananavision-docs/docs/workflows/*.drawio.backup`,
+    `workflow_iot(1)`, `.DS_Store`, `__pycache__/`, `.ruff_cache/`, `backend/.pytest_cache/`.
+- Moved `Capstone_Pre_Defense_Audit_Report.md` into `docs/audits/Capstone_Pre_Defense_Audit_Report.md`
+  and updated links in `docs/README.md` and `docs/project/Capstone_Functionality_and_Roles_Review.md`.
+- Updated root `README.md` to reflect current PostgreSQL 15+ setup, `setup.sh`/`setup.bat`,
+  `BOOTSTRAP_ADMIN_PASSWORD`, cultivars (`Lakatan`, `Latundan`, `Cardaba`), and packaged models.
+- Synced `docs/bananavision_schema_current.sql` and `docs/knowledge/Database.md` to Alembic head
+  `0014_expected_stock` (26 application tables including `intake_expected_stock`).
+- Added `CD_DVD_Submission/` to `.gitignore` and generated the clean submission folder (~85 MB):
+  - `CD_DVD_Submission/Program/`: clean backend + frontend + arduino + deploy + scripts + packaged
+    ML models (`banana_yolo26m.pt`, `spoilage_rfr.joblib`, `yolo26n.pt`) + trimmed system docs;
+    excludes `.git/`, `.env`, `venv/`, `node_modules/`, `dist/`, caches, and AI assistant files.
+  - `CD_DVD_Submission/Database/bananavision_schema.sql`: portable PostgreSQL 15+ schema with
+    26 application tables + `alembic_version` stamped at `0014_expected_stock`.
+  - `CD_DVD_Submission/Manuscript/PLACE_MANUSCRIPT_HERE.txt`: placeholder for final PDF + Word file.
+  - `CD_DVD_Submission/ReadMe.txt`: Windows Notepad (CRLF) system configuration and database guide.
+
+VERIFIED (2026-12-11)
+- Disposable PostgreSQL 17.10 validation (temp clusters on ports 55449/55450, stopped and removed):
+  both `docs/bananavision_schema_current.sql` (26 tables) and
+  `CD_DVD_Submission/Database/bananavision_schema.sql` (27 tables, `alembic_version = 0014_expected_stock`)
+  loaded cleanly with `psql -v ON_ERROR_STOP=1`.
+- Frontend: `npm run lint` (0 errors, 0 warnings), `npm run typecheck` (0 errors), `npm run build`
+  (passed), Node unit tests (`manilaTime`, `estimates`, `supplierVerification`, `ripenessProjection`,
+  `shelfLifeWindow`: 54/54 passed).
+- Backend: targeted pytest (`test_spoilage_models`, `test_model_fallback`, `test_manila_time_guard`,
+  `test_migrations`: 55 passed, 3 skipped, 0 failed).
+- Leak check on `CD_DVD_Submission/`: zero `.env`, `.DS_Store`, `venv`, `node_modules`, `.git`,
+  `.agents`, or `__pycache__` files.
+
+EXACT NEXT STEP
+- Copy the final Manuscript PDF and Word (.docx) files into `CD_DVD_Submission/Manuscript/` and
+  remove `PLACE_MANUSCRIPT_HERE.txt`. Review `git status` / scoped diff; nothing is staged or
+  committed.
+
+================================================================================
+PREVIOUS RESUME (2026-12-04) - COMPACT PER-CHART ANALYTICS FILTERS
 
 USER REQUEST (2026-12-04)
 - Chart filter rows wrapped and crowded chart headers; asked for a better chart filter layout.
